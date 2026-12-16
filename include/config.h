@@ -15,6 +15,16 @@
 #define MAX_TRACKED_APS_LIMIT 300
 #define FEATURE_BLE_NATIVE 1       // built-in Bluetooth LE radio
 #define FEATURE_CHANNEL_WIDTH 1    // scan reports 20/40 MHz (HT40 secondary channel)
+#elif defined(CONFIG_IDF_TARGET_ESP32C5)
+#define BOARD_NAME "ESP32-C5"
+#define CHIP_NAME  "ESP32-C5"
+#define BOARD_ID   "esp32c5"
+#define MAX_TRACKED_APS_LIMIT 300
+#define FEATURE_BLE_NATIVE 1
+#define FEATURE_CHANNEL_WIDTH 1
+// shortcut: 5 GHz APs are scanned and listed (networks, counts, AP alerts, MQTT list), but the
+// channel analysis (stats, spectrum, flash history per channel, density alerts) covers 2.4 GHz
+// only; model channels 36-165 there if 5 GHz planning is needed
 #else
 #error "Add a board block to include/config.h"
 #endif
@@ -42,6 +52,7 @@
 #define MIN_TRACKED_APS        10
 #define STRONG_RSSI_DBM        (-67)   // ">= this" counts as a strong AP
 #define NEW_AP_WINDOW_S        600     // AP first seen after the baseline scan within this window = "new"
+#define SCAN_5GHZ_EVERY        10      // 5 GHz boards: every Nth scan (and every manual one) also covers 5 GHz (~10 s)
 
 // ---- History -------------------------------------------------------------------
 // RAM: the last N scans (device summary + RSSI of every tracked AP), any time base.

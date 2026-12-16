@@ -3,6 +3,7 @@
 uint16_t channelToFrequency(uint8_t channel) {
     if (channel >= 1 && channel <= 13) return 2407 + 5 * channel;
     if (channel == 14) return 2484;
+    if (channel >= 32 && channel <= 177) return 5000 + 5 * channel;  // 5 GHz
     return 0;
 }
 

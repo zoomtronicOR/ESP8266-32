@@ -16,6 +16,8 @@ uint16_t s_cap = 0;
 uint16_t s_count = 0;
 
 uint32_t s_scanId = 0;
+uint32_t s_last5ScanId = 0;  // latest scan that covered 5 GHz
+bool s_scanWith5 = false;
 bool s_scanning = false;
 bool s_manualPending = false;
 uint32_t s_scanStartMs = 0;
@@ -32,7 +34,7 @@ ApRecord* findOrAllocate(const uint8_t* bssid) {
         // Table full: evict the AP not seen for the longest time, but never one
         // already observed in the scan being processed.
         for (uint16_t i = 0; i < s_count; i++) {
-            if (s_recs[i].lastScanId == s_scanId) continue;
+            if (Scanner::isPresent(s_recs[i])) continue;
             if (!slot || s_recs[i].lastSeen < slot->lastSeen) slot = &s_recs[i];
         }
         if (!slot) return nullptr;
@@ -50,6 +52,7 @@ ApRecord* findOrAllocate(const uint8_t* bssid) {
 
 void processResults(int n) {
     s_scanId++;
+    if (s_scanWith5) s_last5ScanId = s_scanId;
     uint32_t now = System::uptimeSeconds();
     uint16_t dropped = 0;
     for (int i = 0; i < n; i++) {
@@ -77,11 +80,11 @@ void processResults(int n) {
     // Every tracked AP gets a slot for this scan, RSSI_NONE if it was not seen.
     uint8_t slot = s_scanId % HISTORY_LIVE_POINTS;
     for (uint16_t i = 0; i < s_count; i++) {
-        s_recs[i].live[slot] = s_recs[i].lastScanId == s_scanId ? s_recs[i].rssi : RSSI_NONE;
+        s_recs[i].live[slot] = Scanner::isPresent(s_recs[i]) ? s_recs[i].rssi : RSSI_NONE;
     }
     s_lastDurationMs = millis() - s_scanStartMs;
     s_lastScanUptime = now;
-    LOGF("Scan #%lu: %d APs in %lu ms (tracked %u/%u%s)", (unsigned long)s_scanId, n,
+    LOGF("Scan #%lu%s: %d APs in %lu ms (tracked %u/%u%s)", (unsigned long)s_scanId, s_scanWith5 ? " (+5 GHz)" : "", n,
          (unsigned long)s_lastDurationMs, s_count, s_cap, dropped ? ", table full" : "");
     History::onScan();
     Alerts::onScan();
@@ -127,11 +130,12 @@ void loop(bool allowed) {
                 (s_scanId == 0 || millis() - s_lastScanEndMs >= (uint32_t)config.scanInterval * 1000));
     if (!due) return;
 
+    s_scanWith5 = s_manualPending || s_scanId % SCAN_5GHZ_EVERY == 0;
     s_manualPending = false;
     s_scanning = true;
     s_scanStartMs = millis();
     // scanChannel 0 = all channels; 1..13 = only that one (much shorter scan)
-    Platform::startScan(config.scanChannel);
+    Platform::startScan(config.scanChannel, s_scanWith5);
 }
 
 bool requestScan() {
@@ -157,7 +161,8 @@ bool scanning() { return s_scanning || s_manualPending; }
 uint32_t lastScanDurationMs() { return s_lastDurationMs; }
 uint32_t lastScanUptime() { return s_lastScanUptime; }
 
-bool isPresent(const ApRecord& r) { return s_scanId > 0 && r.lastScanId == s_scanId; }
+// 5 GHz APs: seen in the latest scan that covered 5 GHz (not every scan does, see SCAN_5GHZ_EVERY)
+bool isPresent(const ApRecord& r) { return s_scanId > 0 && r.lastScanId == (r.channel > 14 ? s_last5ScanId : s_scanId); }
 
 bool isNew(const ApRecord& r) {
     // "New" = never seen before by this device (persisted across reboots), for a while.

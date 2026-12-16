@@ -63,7 +63,7 @@ void wifiPrepare(const char* hostname) {
     WiFi.setSleepMode(WIFI_NONE_SLEEP);  // USB powered; keeps web latency low
     WiFi.hostname(hostname);
 }
-void startScan(uint8_t channel) { WiFi.scanNetworks(/*async=*/true, /*show_hidden=*/true, channel); }
+void startScan(uint8_t channel, bool) { WiFi.scanNetworks(/*async=*/true, /*show_hidden=*/true, channel); }
 bool scanHidden(int i) { return WiFi.isHidden(i); }
 bool scanReportsWidth() { return false; }
 void scanWidth(int, uint8_t& width, int8_t& secondary) {  // not in the ESP8266 scan results
@@ -153,10 +153,42 @@ String macSuffix() {
 void wifiPrepare(const char* hostname) {
     WiFi.setHostname(hostname);
     WiFi.setSleep(false);  // USB powered; keeps web latency low (BLE coexistence handles the radio)
+#if SOC_WIFI_SUPPORT_5G
+    // Scan and connect on both bands. The band can only be set on a started radio, and
+    // changing it later drops the connection, so it is set before connecting.
+    WiFi.mode(WIFI_STA);
+    WiFi.setBandMode(WIFI_BAND_MODE_AUTO);
+    WiFi.setScanTimeout(UINT32_MAX);  // startScan() bypasses scanNetworks(); SCAN_TIMEOUT_MS applies
+#endif
 }
-void startScan(uint8_t channel) {
+#if SOC_WIFI_SUPPORT_5G
+// The core keeps its scan status bits protected, and WiFiScan only collects results of a scan
+// it sees as running (WIFI_SCANNING_BIT), so a scan we start ourselves must set them.
+struct ScanBits : WiFiGenericClass {
+    using WiFiGenericClass::clearStatusBits;
+    using WiFiGenericClass::setStatusBits;
+};
+#endif
+
+void startScan(uint8_t channel, bool with5ghz) {
+#if SOC_WIFI_SUPPORT_5G
+    // WiFi.scanNetworks() always covers both bands; a 2.4 GHz-only scan needs the channel bitmap.
+    WiFi.scanDelete();
+    wifi_scan_config_t c = {};
+    c.channel = channel;
+    c.show_hidden = true;
+    c.scan_type = WIFI_SCAN_TYPE_ACTIVE;
+    c.scan_time.active.min = 100;
+    c.scan_time.active.max = 120;
+    c.scan_time.passive = 110;  // DFS channels are listen-only (default 360 ms); a beacon comes every ~102 ms
+    if (!with5ghz) c.channel_bitmap.ghz_5_channels = 1;  // bit 0: skip the whole 5 GHz band
+    ScanBits::clearStatusBits(WIFI_SCAN_DONE_BIT);
+    if (esp_wifi_scan_start(&c, false) == ESP_OK) ScanBits::setStatusBits(WIFI_SCANNING_BIT);
+#else
+    (void)with5ghz;
     // 120 ms per channel (core default 300) keeps a full scan around 2 s, like the ESP8266
     WiFi.scanNetworks(/*async=*/true, /*show_hidden=*/true, /*passive=*/false, /*max_ms_per_chan=*/120, channel);
+#endif
 }
 bool scanHidden(int i) { return WiFi.SSID(i).isEmpty(); }
 bool scanReportsWidth() { return true; }
@@ -173,6 +205,11 @@ void scanWidth(int i, uint8_t& width, int8_t& secondary) {
         width = 40;
         secondary = -1;
     }
+#if SOC_WIFI_SUPPORT_5G
+    // 5 GHz APs often run 80/160 MHz, which `second` alone would report as 40 MHz
+    if (r->bandwidth == WIFI_BW80) width = 80;
+    else if (r->bandwidth == WIFI_BW160 || r->bandwidth == WIFI_BW80_BW80) width = 160;
+#endif
 }
 bool encIsOpen(uint8_t enc) { return enc == WIFI_AUTH_OPEN; }
 

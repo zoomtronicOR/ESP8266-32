@@ -87,6 +87,7 @@ const state = {
 
 const charts = {
   spectrum: new Charts.Spectrum($('#spectrum').parentElement, $('#spectrum-legend')),
+  spectrum5: new Charts.Spectrum($('#spectrum5').parentElement, $('#spectrum5-legend')),
   bars: new Charts.Bars($('#chan-bars').parentElement, { legend: $('#bars-legend'), catLabel: 'Channel ' }),
   range: new Charts.Range($('#chan-range').parentElement),
   histCount: new Charts.Line($('#hist-count').parentElement, { integer: false, legend: $('#hist-count-legend'), yMin: 0 }),
@@ -316,6 +317,8 @@ function renderDashboard() {
     $('#dash-scan-info').textContent = info;
   }
   charts.spectrum.setData(presentNetworks(), st ? st.scan.strong_rssi : null);
+  $('#spectrum5-card').hidden = !presentNetworks().some((n) => n.channel > 14);  // only boards with 5 GHz
+  charts.spectrum5.setData(presentNetworks(), st ? st.scan.strong_rssi : null);
   if (st) {
     $('#spectrum-note').textContent = st.scan.width_reported
       ? 'Each network is drawn with the channel width reported by the scan: 20 MHz (±2 channels) or 40 MHz (primary + secondary channel).'
@@ -351,6 +354,8 @@ for (const id of ['#dash-scan', '#btn-scan', '#wifi-rescan']) {
   b.dataset.label = b.textContent;
   b.addEventListener('click', () => scanNow(b));
 }
+
+charts.spectrum5.setBand('5');
 
 function channelStats(nets) {
   const ch = [];
@@ -400,11 +405,12 @@ function vendorCell(n) {
 // 20 / 40 MHz from the scan (ESP32); the ESP8266 scan cannot report it
 function fmtWidth(n) {
   if (!n.width) return 'Unknown';
-  return n.width === 40 ? `40 MHz ${n.secondary > 0 ? '+' : '−'}` : '20 MHz';
+  return n.width === 40 ? `40 MHz ${n.secondary > 0 ? '+' : '−'}` : n.width + ' MHz';
 }
 function widthTitle(n) {
   if (!n.width) return "This board's WiFi scan does not report the channel width";
-  return n.width === 40 ? `Primary channel ${n.channel}, secondary ${n.channel + 4 * n.secondary}` : `Channel ${n.channel} only`;
+  if (n.width === 40) return `Primary channel ${n.channel}, secondary ${n.channel + 4 * n.secondary}`;
+  return n.width === 20 ? `Channel ${n.channel} only` : `${n.width} MHz block with primary channel ${n.channel}`;
 }
 
 function ssidCell(n) {
@@ -438,6 +444,8 @@ function renderTopTable() {
 
 // ---- networks page -------------------------------------------------------------
 
+const bandOf = (n) => (n.channel > 14 ? 'b5' : 'b2.4');
+
 function filteredNetworks() {
   const q = $('#f-search').value.trim().toLowerCase();
   const chan = $('#f-channel').value;
@@ -449,7 +457,7 @@ function filteredNetworks() {
 
   return state.networks
     .filter((n) => includeGone || n.present)
-    .filter((n) => !chan || n.channel === Number(chan))
+    .filter((n) => !chan || (chan[0] === 'b' ? bandOf(n) === chan : n.channel === Number(chan)))
     .filter((n) => !strongOnly || n.rssi >= strongRssi)
     .filter((n) => !newOnly || n.new)
     .filter((n) => !q || [n.ssid, n.bssid, n.security, n.vendor || ''].some((v) => v.toLowerCase().includes(q)))
@@ -463,12 +471,17 @@ function filteredNetworks() {
 function renderNetworks() {
   // channel filter options follow the channels actually seen
   const sel = $('#f-channel');
+  // (plus the two bands once 5 GHz APs are seen)
   const chans = [...new Set(state.networks.map((n) => n.channel))].sort((a, b) => a - b);
-  const existing = $$('option', sel).slice(1).map((o) => Number(o.value));
-  if (chans.join() !== existing.join()) {
+  const bands = chans.some((c) => c > 14) ? ['2.4', '5'] : [];
+  const want = [...bands.map((b) => 'b' + b), ...chans.map(String)];
+  const existing = $$('option', sel).slice(1).map((o) => o.value);
+  if (want.join() !== existing.join()) {
     const cur = sel.value;
-    sel.replaceChildren(el('option', { value: '' }, 'All channels'), ...chans.map((c) => el('option', { value: c }, 'Channel ' + c)));
-    sel.value = chans.includes(Number(cur)) ? cur : '';
+    sel.replaceChildren(el('option', { value: '' }, 'All channels'),
+      ...bands.map((b) => el('option', { value: 'b' + b }, b + ' GHz band')),
+      ...chans.map((c) => el('option', { value: c }, 'Channel ' + c)));
+    sel.value = want.includes(cur) ? cur : '';
   }
 
   for (const th of $$('#net-table th[data-sort]')) {
@@ -1155,7 +1168,7 @@ function dashItems() {
     if (w.id === 'w-ble-box' && w.hidden) continue;  // no BLE on this board
     items.push({ el: w, name: $('.w-label', w).textContent });
   }
-  for (const c of $$('#page-dashboard > .card:not(.w-panel)')) items.push({ el: c, name: $('h2', c).textContent });
+  for (const c of $$('#page-dashboard > .card:not(.w-panel)')) if (!(c.id === 'spectrum5-card' && c.hidden)) items.push({ el: c, name: $('h2', c).textContent });
   return items;
 }
 
@@ -1180,6 +1193,7 @@ $('#w-custom').addEventListener('click', () => {
       storage('hiddenWidgets', JSON.stringify(now));
       applyDashPrefs();
       charts.spectrum.draw();
+      charts.spectrum5.draw();
     });
     return el('label', null, cb, it.name);
   }));

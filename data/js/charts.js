@@ -139,9 +139,18 @@ const Charts = (() => {
       this.nets = [];
       this.slots = new Map();  // bssid -> series slot, stable while the AP is visible
       this.strongRssi = -67;
+      this.band = '2.4';  // '2.4' or '5'
+      this.all = [];
+    }
+
+    setBand(band) {
+      this.band = band;
+      this.setData(this.all);
     }
 
     setData(nets, strongRssi) {
+      this.all = nets;
+      nets = nets.filter((n) => (n.channel > 14) === (this.band === '5'));
       this.nets = nets;
       if (strongRssi != null) this.strongRssi = strongRssi;
       // Color follows the AP, not its rank: keep existing slots, give free
@@ -165,8 +174,9 @@ const Charts = (() => {
 
     geometry(w, h) {
       const pad = { l: 44, r: 12, t: 14, b: 34 };
-      const xMax = Math.max(this.nets.some((n) => n.channel === 14) ? 16 : 15, ...this.nets.map((n) => this.span(n)[1] + 3));
-      const xMin = -1;
+      const five = this.band === '5';
+      const xMax = Math.max(five ? 170 : this.nets.some((n) => n.channel === 14) ? 16 : 15, ...this.nets.map((n) => this.span(n)[1] + 3));
+      const xMin = five ? 30 : -1;
       const strongest = Math.max(-30, ...this.nets.map((n) => n.rssi));
       const yMax = Math.ceil((strongest + 10) / 10) * 10;
       const yMin = -100;
@@ -179,6 +189,11 @@ const Charts = (() => {
     // Channels the AP is centred on: [primary, primary] for 20 MHz, extended by 4 channels
     // towards the secondary for 40 MHz. Unknown width (ESP8266) is drawn as 20 MHz.
     span(n) {
+      if (n.width >= 80 && n.channel > 14) {  // fixed 5 GHz blocks: 36-48, 52-64, ..., 149-161 (80); 36-64, 100-128 (160)
+        const base = n.channel >= 149 ? 149 : 36, size = n.width === 160 ? 32 : 16;
+        const a = n.channel - ((n.channel - base) % size);
+        return [a, a + size - 4];
+      }
       const w40 = n.width === 40;
       return [n.channel - (w40 && n.secondary < 0 ? 4 : 0), n.channel + (w40 && n.secondary > 0 ? 4 : 0)];
     }
@@ -218,7 +233,10 @@ const Charts = (() => {
       ctx.fillText('strong', w - pad.r - 2, ys - 2);
 
       // x axis: channels
-      const lastCh = g.xMax === 16 ? 14 : 13;
+      const five = this.band === '5';
+      const ticks = five ? [36, 44, 52, 60, 100, 108, 116, 124, 132, 140, 149, 157, 165]
+        : Array.from({ length: g.xMax === 16 ? 14 : 13 }, (_, i) => i + 1);
+      const main = (ch) => !five && (ch === 1 || ch === 6 || ch === 11);
       ctx.strokeStyle = c.axis;
       ctx.beginPath();
       ctx.moveTo(pad.l, h - pad.b + 0.5);
@@ -226,10 +244,10 @@ const Charts = (() => {
       ctx.stroke();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      for (let ch = 1; ch <= lastCh; ch++) {
+      for (const ch of ticks) {
         const x = X(ch);
-        ctx.fillStyle = ch === 1 || ch === 6 || ch === 11 ? c.ink : c.ink2;
-        ctx.font = (ch === 1 || ch === 6 || ch === 11 ? '600 ' : '') + FONT;
+        ctx.fillStyle = main(ch) ? c.ink : c.ink2;
+        ctx.font = (main(ch) ? '600 ' : '') + FONT;
         ctx.fillText(ch, x, h - pad.b + 6);
       }
       ctx.font = FONT;
@@ -327,7 +345,7 @@ const Charts = (() => {
       this.showTip(p.x, p.y, [
         { text: best.ssid || '(hidden)', strong: true, color: this.colorOf(best) || css('--muted') },
         { text: best.bssid },
-        { text: `Channel ${best.channel}${best.width === 40 ? ` + ${best.channel + 4 * best.secondary} (40 MHz)` : best.width ? ' (20 MHz)' : ''} · ${best.rssi} dBm · ${best.security}` },
+        { text: `Channel ${best.channel}${best.width === 40 ? ` + ${best.channel + 4 * best.secondary} (40 MHz)` : best.width ? ` (${best.width} MHz)` : ''} · ${best.rssi} dBm · ${best.security}` },
       ]);
     }
 

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23f97316'/><g fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round'><path d='M11.05 19.05A7 7 0 0 1 20.95 19.05M7.51 15.51A12 12 0 0 1 24.49 15.51M3.98 11.98A17 17 0 0 1 28.02 11.98'/></g><circle cx='16' cy='24' r='2.5' fill='%23fff'/></svg>">
 <title>ESP WiFi Monitor</title>
 <link rel="stylesheet" href="/css/style.css">
 </head>
@@ -96,6 +97,16 @@
       <div class="chart-box"><canvas class="chart chart-tall" id="spectrum"></canvas><div class="chart-tip" hidden></div></div>
       <div class="legend" id="spectrum-legend"></div>
       <p class="muted small note" id="spectrum-note">Each network is drawn as a 20 MHz channel (±2 channels). A standard WiFi scan does not report the real channel width.</p>
+    </div>
+
+    <div class="card" id="spectrum5-card" hidden>
+      <div class="card-head">
+        <h2>Signal strength by channel, 5 GHz</h2>
+      </div>
+      <div class="chart-box"><canvas class="chart chart-tall" id="spectrum5"></canvas><div class="chart-tip" hidden></div></div>
+      <div class="legend" id="spectrum5-legend"></div>
+      <p class="muted small note">A scan of both bands takes about 10 s, so 5 GHz is scanned only every 10th scan and on
+        <i>Scan now</i>; this chart updates less often. Each network is drawn with its reported width (20/40/80/160 MHz).</p>
     </div>
 
     <div class="card">
@@ -765,7 +776,7 @@
 </main>
 
 <footer class="muted small">
-  Observed data from standard 2.4 GHz WiFi scans. This is not an RF spectrum analyzer.
+  Observed data from standard WiFi scans. This is not an RF spectrum analyzer.
 </footer>
 
 <script src="/js/charts.js"></script>

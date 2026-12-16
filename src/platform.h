@@ -43,7 +43,8 @@ std::vector<String> listDir(const char* dir);  // file names (no path)
 // ---- WiFi ----
 String macSuffix();  // last 2 bytes of the WiFi MAC as 4 hex digits (valid before WiFi starts)
 void wifiPrepare(const char* hostname);  // before mode()/begin(): hostname, no power save
-void startScan(uint8_t channel);         // async, include hidden; channel 0 = all
+// async, include hidden; channel 0 = all; with5ghz: also the 5 GHz band (boards that have it)
+void startScan(uint8_t channel, bool with5ghz);
 bool scanHidden(int i);
 bool scanReportsWidth();                              // true when scanWidth() is real data
 void scanWidth(int i, uint8_t& width, int8_t& secondary);  // 20/40 MHz, secondary +1 above / -1 below
