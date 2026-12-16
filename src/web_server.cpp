@@ -496,6 +496,12 @@ void handleAlertsAck() {
     sendOk();
 }
 
+void handleAlertsClear() {
+    if (!checkCsrf()) return;
+    Alerts::clearList();
+    sendOk();
+}
+
 // Groups flash records into windows of `step` buckets so a long range stays
 // under HISTORY_MAX_POINTS.
 uint32_t historyWindow(uint32_t hours) {
@@ -1172,6 +1178,7 @@ void begin() {
     server.on(F("/api/alerts"), HTTP_GET, handleAlerts);
     server.on(F("/api/ble"), HTTP_GET, handleBle);
     server.on(F("/api/alerts/ack"), HTTP_POST, handleAlertsAck);
+    server.on(F("/api/alerts/clear"), HTTP_POST, handleAlertsClear);
     server.on(F("/api/config"), HTTP_GET, handleGetConfig);
     server.on(F("/api/config"), HTTP_POST, handlePostConfig);
     server.on(F("/api/scan"), HTTP_POST, handleScan);

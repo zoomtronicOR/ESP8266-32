@@ -253,6 +253,7 @@
         <span class="spacer"></span>
         <span class="muted small" id="alert-count"></span>
         <button class="secondary" id="alert-ack">Mark all as read</button>
+        <button class="secondary" id="alert-clear">Delete all</button>
       </div>
       <div class="alert-list" id="alert-list"></div>
     </div>
@@ -283,7 +284,7 @@
         <li><b>System</b>: WiFi outages longer than 30 s (reported after reconnecting), the MQTT broker down for
           more than a minute, free memory below 6 KB, and restarts caused by the watchdog or a crash. Three such
           restarts in a row raise a restart-loop alert.</li>
-        <li>The last 24 alerts are kept, also across restarts. A factory reset clears them.</li>
+        <li>The last 24 alerts are kept, also across restarts. <i>Delete all</i> or a factory reset clears them.</li>
       </ul>
       <h3>Where alerts go</h3>
       <ul>

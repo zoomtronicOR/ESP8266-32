@@ -386,12 +386,17 @@ void flush() {
     if (s_knownDirty && !s_baselineScans) saveKnown();
 }
 
-void clear() {
+// Ids keep counting up, so MQTT and the unread state stay consistent.
+void clearList() {
     LittleFS.remove(ALERTS_PATH);
-    LittleFS.remove(KNOWN_PATH);
-    LittleFS.remove(BOOT_PATH);
     s_count = s_next = 0;
     s_fileRecords = 0;
+}
+
+void clear() {
+    clearList();
+    LittleFS.remove(KNOWN_PATH);
+    LittleFS.remove(BOOT_PATH);
 }
 
 }  // namespace Alerts

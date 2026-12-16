@@ -63,6 +63,7 @@ String message(const Alert& a, bool withIdentity);
 
 const BootInfo& bootInfo();
 void flush();  // write pending known-BSSID changes (before a reboot)
-void clear();  // factory reset
+void clearList();  // delete all alerts (web UI)
+void clear();      // factory reset: alerts, known BSSIDs, boot counters
 
 }  // namespace Alerts

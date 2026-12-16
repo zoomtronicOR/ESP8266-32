@@ -711,6 +711,17 @@ $('#alert-ack').addEventListener('click', async () => {
   }
 });
 
+$('#alert-clear').addEventListener('click', async () => {
+  if (!confirm('Delete all alerts?')) return;
+  try {
+    await apiPost('/api/alerts/clear');
+    state.alerts.loadedId = -2;  // refetch the (now empty) list
+    schedulePoll(0);
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
 const alertForm = $('#alert-form');
 
 async function loadAlertSettings() {
