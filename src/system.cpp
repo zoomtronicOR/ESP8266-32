@@ -13,6 +13,7 @@ namespace {
 uint32_t s_rebootAt = 0;
 bool s_rebootPending = false;
 bool s_busy = false;
+bool s_factoryPending = false;
 uint32_t s_buttonDownMs = 0;
 
 // Embedded in the image so the OTA page can read version/board from a .bin before
@@ -39,6 +40,11 @@ void checkResetButton() {
         System::factoryReset();
     }
 }
+bool wipeFiles() {
+    History::clear();
+    Alerts::clear();
+    return Storage::factoryReset();
+}
 }  // namespace
 
 namespace System {
@@ -55,7 +61,10 @@ void loop() {
     uptimeSeconds();
     if (!s_rebootPending) checkResetButton();
     if (s_rebootPending && (int32_t)(millis() - s_rebootAt) >= 0) {
-        Alerts::flush();
+        // After a factory reset, scans and timers may have rewritten files in the
+        // meantime (e.g. the known-AP filter): wipe again instead of flushing.
+        if (s_factoryPending) wipeFiles();
+        else Alerts::flush();
         LOGF("Rebooting...");
         Serial.flush();
         ESP.restart();
@@ -87,10 +96,9 @@ bool formatIsoTime(uint32_t atUptime, char* out, size_t len) {
 
 bool factoryReset() {
     Mqtt::forgetDevice();
-    History::clear();
-    Alerts::clear();
-    bool ok = Storage::factoryReset();
-    Platform::eraseWifiConfig();  // SDK copy of WiFi credentials, in case anything ever stored one
+    bool ok = wipeFiles();
+    Platform::eraseWifiConfig();
+    s_factoryPending = true;  // SDK copy of WiFi credentials, in case anything ever stored one
     scheduleReboot(500);
     return ok;
 }

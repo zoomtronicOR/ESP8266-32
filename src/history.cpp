@@ -245,16 +245,13 @@ void forEachApPoint(const uint8_t* bssid, uint32_t fromEpoch,
     }
 }
 
-// Collects history file names first: removing entries while a directory is
-// being iterated is not safe on LittleFS.
-std::vector<String> listFiles() { return Platform::listDir(HISTORY_DIR); }
-
 void prune() {
     if (!persistent()) return;
     uint32_t today = nowEpoch() / 86400;
     uint32_t oldestKept = (nowEpoch() - (uint32_t)config.historyHours * 3600) / 86400;
     uint32_t oldestDay = today;
-    for (const String& name : listFiles()) {
+    // names are collected first: removing while iterating a LittleFS directory is unsafe
+    for (const String& name : Platform::listDir(HISTORY_DIR)) {
         uint32_t day = fileDay(name);
         if (!day) continue;
         if (day < oldestKept) {
@@ -274,7 +271,7 @@ void prune() {
 }
 
 void clear() {
-    for (const String& name : listFiles()) LittleFS.remove(String(HISTORY_DIR "/") + name);
+    for (const String& name : Platform::listDir(HISTORY_DIR)) LittleFS.remove(String(HISTORY_DIR "/") + name);
     s_bucket = 0;
 }
 

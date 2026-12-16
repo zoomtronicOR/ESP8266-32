@@ -90,13 +90,7 @@ void sendJson(int code, const JsonDocument& doc) {
     server.send(code, F("application/json"), out);
 }
 
-void sendError(int code, const __FlashStringHelper* msg) {
-    JsonDocument doc;
-    doc["error"] = msg;
-    sendJson(code, doc);
-}
-
-void sendErrorText(int code, const String& msg) {
+void sendError(int code, const String& msg) {
     JsonDocument doc;
     doc["error"] = msg;
     sendJson(code, doc);
@@ -364,7 +358,7 @@ void handleNetworks() {
                     "\"rssi\":%d,\"rssi_min\":%d,\"rssi_max\":%d,\"rssi_avg\":%d,"
                     "\"security\":\"%s\",\"seen\":%u,\"present\":%s,\"new\":%s,"),
                bssid, r.hidden ? "true" : "false", r.channel, channelToFrequency(r.channel), r.rssi, r.rssiMin,
-               r.rssiMax, avg, securityName(r.enc), r.seenCount, Scanner::isPresent(r) ? "true" : "false",
+               r.rssiMax, avg, Platform::securityName(r.enc), r.seenCount, Scanner::isPresent(r) ? "true" : "false",
                Scanner::isNew(r) ? "true" : "false");
         w.addf(PSTR("\"first_seen_ago\":%lu,\"last_seen_ago\":%lu,"), (unsigned long)(now - r.firstSeen),
                (unsigned long)(now - r.lastSeen));
@@ -1050,7 +1044,7 @@ void handleFirmwareDone() {
     if (s_otaError.length()) {
         LOGF("OTA: failed: %s", s_otaError.c_str());
         System::setBusy(false);
-        return sendErrorText(400, s_otaError);
+        return sendError(400, s_otaError);
     }
     JsonDocument d;
     d["ok"] = true;
@@ -1116,7 +1110,6 @@ void handleWebFileUpload() {
         // The vendor table is kept open for lookups; it must be closed to be replaced.
         bool isOui = s_webPath == F("/oui.bin");
         if (isOui) Oui::end();
-        LittleFS.remove(s_webPath);
         if (!LittleFS.rename(tmp, s_webPath)) s_webError = F("Rename failed");
         else LOGF("OTA: web file %s updated (%u bytes)", s_webPath.c_str(), (unsigned)s_webBytes);
         if (isOui) Oui::begin();  // new APs use the new table right away
@@ -1125,7 +1118,7 @@ void handleWebFileUpload() {
 
 void handleWebFileDone() {
     if (s_webError.isEmpty() && s_webBytes == 0) s_webError = F("No file received");
-    if (s_webError.length()) return sendErrorText(400, s_webError);
+    if (s_webError.length()) return sendError(400, s_webError);
     JsonDocument d;
     d["ok"] = true;
     d["path"] = s_webPath;

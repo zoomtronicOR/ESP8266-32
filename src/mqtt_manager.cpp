@@ -238,7 +238,7 @@ void networksJson(const String& ts, Sink sink) {
         s += F(",\"rssi\":");
         s += r.rssi;
         s += F(",\"security\":\"");
-        s += securityName(r.enc);
+        s += Platform::securityName(r.enc);
         s += '"';
         String vendor = Oui::name(r.vendor);
         if (vendor.length()) {

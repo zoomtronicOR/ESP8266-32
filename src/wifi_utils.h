@@ -5,7 +5,6 @@
 uint16_t channelToFrequency(uint8_t channel);
 
 // Human-readable security for the core's encryption type (see Platform::securityName).
-const char* securityName(uint8_t encType);
 
 void formatBssid(const uint8_t* bssid, char* out /* >= 18 bytes */);
 

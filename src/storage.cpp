@@ -203,7 +203,6 @@ bool saveConfig() {
     size_t written = serializeJson(doc, f);
     f.close();
     if (written == 0) return false;
-    LittleFS.remove(CONFIG_PATH);
     bool ok = LittleFS.rename(CONFIG_TMP_PATH, CONFIG_PATH);
     LOGF("Config saved: %s", ok ? "ok" : "FAILED");
     return ok;

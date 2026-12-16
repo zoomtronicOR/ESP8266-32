@@ -24,9 +24,7 @@ uint32_t s_lastDurationMs = 0;
 uint32_t s_lastScanUptime = 0;
 
 ApRecord* findOrAllocate(const uint8_t* bssid) {
-    for (uint16_t i = 0; i < s_count; i++) {
-        if (memcmp(s_recs[i].bssid, bssid, 6) == 0) return &s_recs[i];
-    }
+    if (const ApRecord* r = Scanner::find(bssid)) return const_cast<ApRecord*>(r);
     ApRecord* slot = nullptr;
     if (s_count < s_cap) {
         slot = &s_recs[s_count++];
