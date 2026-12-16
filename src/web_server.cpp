@@ -108,9 +108,28 @@ void sendOk() {
     sendJson(200, doc);
 }
 
+// True when the request names this device. Another name in Host means a DNS
+// rebinding page (or, on the hotspot, a captive-portal probe).
+bool hostIsOurs() {
+    String host = server.hostHeader();
+    int colon = host.indexOf(':');
+    if (colon >= 0) host.remove(colon);
+    host.toLowerCase();
+    return host == WiFi.localIP().toString() || host == WiFi.softAPIP().toString() ||
+           host == config.hostname + F(".local") || host == config.hostname;
+}
+
+// nullptr if a POST may proceed, else the reason it is refused.
+const __FlashStringHelper* postRejectReason() {
+    if (server.header(CSRF_HEADER) != CSRF_HEADER_VALUE) return F("Missing " CSRF_HEADER " header");
+    if (!hostIsOurs()) return F("Host header does not name this device");
+    return nullptr;
+}
+
 bool checkCsrf() {
-    if (server.header(CSRF_HEADER) == CSRF_HEADER_VALUE) return true;
-    sendError(403, F("Missing " CSRF_HEADER " header"));
+    const __FlashStringHelper* why = postRejectReason();
+    if (!why) return true;
+    sendError(403, why);
     return false;
 }
 
@@ -164,12 +183,7 @@ void redirectToSetup() {
 
 // While the hotspot is up, a request for any foreign host name came through our
 // wildcard DNS: send it to the setup page.
-bool captiveRedirectNeeded() {
-    if (!WifiManager::apActive()) return false;
-    String host = server.hostHeader();
-    return host != WiFi.softAPIP().toString() && host != WiFi.localIP().toString() &&
-           host != config.hostname + F(".local") && host != config.hostname;
-}
+bool captiveRedirectNeeded() { return WifiManager::apActive() && !hostIsOurs(); }
 
 // ---- API: read -----------------------------------------------------------------
 
@@ -985,8 +999,8 @@ void handleFirmwareUpload() {
         s_otaTag = "";
         s_otaMatch = 0;
         s_otaCapture = false;
-        if (server.header(CSRF_HEADER) != CSRF_HEADER_VALUE) {
-            s_otaError = F("Missing " CSRF_HEADER " header");
+        if (const __FlashStringHelper* why = postRejectReason()) {
+            s_otaError = why;
             return;
         }
         System::setBusy(true);
@@ -1069,8 +1083,8 @@ void handleWebFileUpload() {
         s_webError = "";
         s_webBytes = 0;
         s_webPath = server.arg(F("path"));
-        if (server.header(CSRF_HEADER) != CSRF_HEADER_VALUE) {
-            s_webError = F("Missing " CSRF_HEADER " header");
+        if (const __FlashStringHelper* why = postRejectReason()) {
+            s_webError = why;
         } else if (!isWebPath(s_webPath)) {
             s_webError = String(F("Not a web interface path: ")) + s_webPath;
         } else {
@@ -1114,8 +1128,16 @@ void handleWebFileDone() {
 }
 
 void handleNotFound() {
-    if (server.uri().startsWith(F("/api/"))) {
+    const String& uri = server.uri();
+    if (uri.startsWith(F("/api/"))) {
         sendError(404, F("Unknown API endpoint"));
+    } else if (server.method() == HTTP_GET && (uri.startsWith(F("/css/")) || uri.startsWith(F("/js/"))) &&
+               isWebPath(uri) && LittleFS.exists(uri)) {
+        // Only whitelisted names (no ".."): serveStatic would let /js/../config.json through.
+        File f = LittleFS.open(uri, "r");
+        server.sendHeader(F("Cache-Control"), F("no-cache"));
+        server.streamFile(f, uri.endsWith(F(".css")) ? F("text/css") : F("application/javascript"));
+        f.close();
     } else if (captiveRedirectNeeded()) {
         redirectToSetup();
     } else {
@@ -1138,10 +1160,7 @@ void begin() {
     for (const char* p : kPages) server.on(p, HTTP_GET, handleIndex);
     server.on(F("/embed"), HTTP_GET, handleEmbed);
     for (const char* p : kCaptiveProbes) server.on(p, HTTP_GET, redirectToSetup);
-    // no-cache: browsers revalidate on every load, so web updates show up at once
-    // (no hard reload needed); on a LAN the ~150 KB per page load does not matter.
-    server.serveStatic("/css", LittleFS, "/css", "no-cache");
-    server.serveStatic("/js", LittleFS, "/js", "no-cache");
+    // /css/* and /js/* are served by handleNotFound (whitelisted names only)
     server.on(F("/favicon.ico"), HTTP_GET, [] { server.send(204); });
 
     server.on(F("/api/status"), HTTP_GET, handleStatus);
