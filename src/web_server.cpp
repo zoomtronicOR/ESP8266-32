@@ -1036,6 +1036,7 @@ void handleFirmwareUpload() {
     } else if (up.status == UPLOAD_FILE_ABORTED) {
         Update.end(false);
         s_otaError = F("Upload aborted");
+        System::setBusy(false);  // handleFirmwareDone() never runs for an aborted request
     }
 }
 

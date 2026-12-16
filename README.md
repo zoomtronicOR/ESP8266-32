@@ -1,13 +1,14 @@
 # ESP WiFi Monitor
 
-A small, standalone **2.4 GHz WiFi monitor and channel analyzer** that runs entirely on an
-**ESP8266 NodeMCU** or an **ESP32-C3** (with Bluetooth LE). It scans the networks around it, keeps statistics and history, shows everything
+A small, standalone **WiFi monitor and channel analyzer** that runs entirely on an **ESP8266 NodeMCU**, an
+**ESP32-C3** (with Bluetooth LE) or an **ESP32-C5** (Bluetooth LE and **5 GHz**). It scans the networks
+around it, keeps statistics and history, shows everything
 in a web interface hosted on the device, and integrates with **Home Assistant over MQTT**. It needs no
 cloud, PC, Raspberry Pi or Docker.
 
 > Developed by Zoomtronic and a bit of Claude.
 
-One code base, one web UI and one MQTT structure for both boards. Board differences are isolated in a small
+One code base, one web UI and one MQTT structure for all boards. Board differences are isolated in a small
 platform layer.
 
 ![Dashboard](docs/images/dashboard.png)
@@ -37,20 +38,25 @@ platform layer.
 **Scanning & statistics**
 - Periodic asynchronous WiFi scan (10 s – 30 min, or manual), optionally limited to one channel
 - Per access point: SSID, BSSID, channel, frequency, security, hidden flag, current / min / max / average
-  RSSI, first/last seen, seen count, **vendor** (from the MAC prefix), and on the ESP32-C3 the channel width
-  (20/40 MHz) and WPA3
+  RSSI, first/last seen, seen count, **vendor** (from the MAC prefix), and on the ESP32 boards the channel
+  width (20/40 MHz; 80/160 MHz on 5 GHz) and WPA3
+- **5 GHz** on the ESP32-C5: normal scans cover 2.4 GHz (~3 s); every 10th scan and every *Scan now* also
+  cover 5 GHz (~10 s), so the radio is not away from the home channel for long
 - Up to 100 tracked APs by default (configurable)
 
 **Web interface** (served from the device, vanilla JS + canvas charts)
-- **Dashboard**: summary widgets, *signal strength by channel* chart (each AP drawn with its 20/40 MHz width),
-  channel occupancy, strongest networks. Widgets can be hidden per browser
-- **Networks**: sortable/filterable table with vendor names, search, pagination, CSV/JSON export
+- **Dashboard**: summary widgets, *signal strength by channel* chart (each AP drawn with its reported width),
+  a separate 5 GHz chart below it on the ESP32-C5, channel occupancy, strongest networks. Widgets can be
+  hidden per browser
+- **Networks**: sortable/filterable table (by channel or band) with vendor names, search, pagination,
+  CSV/JSON export
 - **Channels**: APs per channel, signal range, overlap, *estimated* congestion and a recommended channel
   (1/6/11)
 - **History**: live view (last 60 scans) and stored history (5-minute buckets, up to 7 days), channel
   heatmap, per-AP signal history
 - **Alerts**: new / open / very strong access points, high AP density on a channel, WiFi or MQTT
-  outages, low memory, watchdog/crash restarts. Shown in a list and as pop-ups
+  outages, low memory, watchdog/crash restarts. Shown in a list and as pop-ups; *Mark all as read* and
+  *Delete all*
 - **WiFi**: pick the network from a scan list (also works in the setup hotspot)
 - **MQTT**: broker settings, a Home Assistant setup guide and ready-to-paste dashboard cards
 - **Update**: OTA firmware and web-file updates from the browser
@@ -66,7 +72,7 @@ platform layer.
 - Event entity *Alert* with one event type per alert type
 - Chart-only page `/embed` for a Home Assistant *Webpage* (iframe) card
 
-**Bluetooth LE** (ESP32-C3)
+**Bluetooth LE** (ESP32-C3, ESP32-C5)
 - **BTHome** advertising: Home Assistant discovers the device over Bluetooth by itself (WiFi APs, BLE devices
   nearby, recommended channel), no pairing or MQTT needed
 - Passive scan of nearby BLE devices (address, name, maker, RSSI) on its own **BLE** page, with a signal
@@ -78,7 +84,7 @@ platform layer.
 - mDNS (`http://wifi-monitor.local`), NTP time with a configurable time zone
 - Watchdog, reset-reason and restart-loop tracking
 - OTA updates that check the version and target board before activating the image
-- Factory reset from the web page, the serial console, or by holding the **FLASH** button for 10 s
+- Factory reset from the web page, the serial console, or by holding the **FLASH**/**BOOT** button for 10 s
 
 ---
 
@@ -88,6 +94,7 @@ platform layer.
 |---|---|---|
 | ESP8266 NodeMCU (ESP8266EX, 4 MB flash) | `nodemcuv2` | WiFi only, ~16 KB free RAM |
 | ESP32-C3 mini with 4 MB flash and native USB | `esp32c3` | WiFi + BLE, reports WPA3, ~70 KB free RAM |
+| ESP32-C5 with 4 MB flash and native USB (e.g. DevKitC-1 N4) | `esp32c5` | WiFi 2.4 + 5 GHz, BLE, ~50 KB free RAM; 448 KB for history and web files |
 
 Plus a USB cable and a 5 V USB power supply. No other hardware is needed.
 
@@ -98,18 +105,21 @@ Plus a USB cable and a 5 V USB power supply. No other hardware is needed.
 The ESP8266 is a WiFi client chip, not a spectrum analyzer. This project reports what a standard WiFi
 scan can see and labels anything else as **Detected**, **Estimated** or **Unknown**:
 
-- **2.4 GHz only** (both boards). 5 GHz and 6 GHz networks are not visible.
+- **Bands**: the ESP8266 and ESP32-C3 see 2.4 GHz only. The ESP32-C5 also lists 5 GHz networks and draws
+  them on their own chart, but the channel analysis (load estimate, recommended channel, history heatmap,
+  density alerts) covers 2.4 GHz only. No board sees 6 GHz.
 - **No real airtime/channel utilization.** Congestion is an *estimate* from detected APs, their signal
   strength, 20 MHz channel overlap and repeated scans.
-- **Channel width**: reported by the ESP32-C3 scan (20/40 MHz). The ESP8266 scan does not report it, so there
-  charts assume 20 MHz and the table shows *Unknown*.
+- **Channel width**: reported by the ESP32 scans (20/40 MHz, and 80/160 MHz on 5 GHz). The ESP8266 scan does
+  not report it, so there charts assume 20 MHz and the table shows *Unknown*.
 - **ESP8266 only**: WPA3 cannot be distinguished (reported as WPA2), channel width unknown, no Bluetooth, no
   TLS for MQTT (not enough free RAM).
-- WiFi and BLE share one radio on the ESP32-C3, so WiFi and BLE scans take turns.
+- WiFi and BLE share one radio on the ESP32 boards, so WiFi and BLE scans take turns.
 
 The web interface has **no login**. The device is meant for a trusted local network only. **Never expose
-it to the internet.** POST requests require an `X-Requested-With` header, which protects against
-cross-site requests from other websites.
+it to the internet.** POST requests require an `X-Requested-With` header and a `Host` header that names the
+device (its IP, hostname or `hostname.local`), which protects against cross-site requests and DNS rebinding
+from other websites. `python tools/smoke_test.py <device-ip>` checks these rules on a running device.
 
 ---
 
@@ -131,11 +141,15 @@ pio run -e esp32c3 -t uploadfs     # web interface (LittleFS image from data/). 
 > `uploadfs` writes a fresh file system and **erases the saved settings and history**. For later web
 > updates use the Update page or `tools/update_web.py` (see below).
 
+> **ESP32-C5**: its platform (Arduino core 3.3) needs PlatformIO Core **6.2 or newer**, and the ESP-IDF
+> tools it installs on the first build refuse to run under MSYS / Git Bash on Windows. Build it from
+> PowerShell or cmd (or the VS Code PlatformIO button).
+
 ### 2. First boot
 
 1. The device opens the WiFi hotspot **`ESP-WIFI-MONITOR-xxxx`**. Connect with a phone or laptop.
 2. The setup page opens automatically (otherwise open `http://192.168.4.1/wifi`).
-3. Pick your 2.4 GHz network, enter the password, press **Connect**.
+3. Pick your network (2.4 GHz; on the ESP32-C5 also 5 GHz), enter the password, press **Connect**.
 4. The page shows the device's new address on your network. The hotspot switches off after a few minutes.
 
 Then open `http://<device-ip>/` or `http://wifi-monitor.local/`.
@@ -194,7 +208,7 @@ Base topic: `wifi-monitor/<hostname>` (configurable). Payloads are JSON.
 | `networks` | AP list (privacy options: hide SSIDs, anonymize BSSIDs) |
 | `new_ap`, `alert` | `ON` / `OFF` (retained) |
 | `alerts` | One message per alert (`event_type`, `severity`, `message`, …) |
-| `ble` | BLE devices nearby and strongest RSSI (ESP32-C3) |
+| `ble` | BLE devices nearby and strongest RSSI (ESP32-C3, ESP32-C5) |
 | `cmd` | Send `scan` or `ack_alerts` |
 
 ---
@@ -210,13 +224,13 @@ Base topic: `wifi-monitor/<hostname>` (configurable). Payloads are JSON.
 | GET | `/api/history/live` | Last scans from RAM |
 | GET | `/api/history/ap` | One AP's signal (`?bssid=` with `&live=1` or `&hours=`) |
 | GET | `/api/alerts` | Alert list |
-| GET | `/api/ble` | Recently seen BLE devices (ESP32-C3) |
+| GET | `/api/ble` | Recently seen BLE devices (ESP32-C3, ESP32-C5) |
 | GET/POST | `/api/config` | Settings (partial updates; secrets are write-only) |
-| POST | `/api/scan`, `/api/alerts/ack`, `/api/wifi/connect` | Actions |
+| POST | `/api/scan`, `/api/alerts/ack`, `/api/alerts/clear`, `/api/wifi/connect` | Actions |
 | POST | `/api/update/firmware`, `/api/update/webfile?path=` | OTA |
 | POST | `/api/reboot`, `/api/factory-reset` | Maintenance |
 
-All POST requests need the header `X-Requested-With: wifi-monitor`.
+All POST requests need the header `X-Requested-With: wifi-monitor` and a `Host` that names the device.
 
 ---
 
@@ -234,8 +248,10 @@ src/            firmware modules (scanner, statistics, history, alerts, MQTT, BL
 src/platform.*  the only place with ESP8266 / ESP32 differences
 include/        config.h (board definitions, limits, defaults)
 partitions_esp32c3.csv  ESP32-C3 flash layout (two OTA slots + LittleFS)
+partitions_esp32c5.csv  ESP32-C5 flash layout (larger OTA slots for the 3.3 core, smaller LittleFS)
 data/           web interface (index.html, embed.html, css/, js/)
-tools/          update_web.py (web update without data loss), build_oui.py (vendor table), build_info.py
+tools/          update_web.py (web update without data loss), build_oui.py (vendor table), build_info.py,
+                smoke_test.py (checks the web security rules on a device)
 docs/images/    README screenshots (invented demo data)
 ```
 
@@ -251,6 +267,7 @@ docs/images/    README screenshots (invented demo data)
 - [x] ESP32-C3 version with BLE: BTHome, BLE scan with signal charts, GATT (same web UI and MQTT structure)
 - [x] Channel width (20/40 MHz) from the ESP32 scan, used in charts and congestion estimates
 - [x] Vendor names for access points (IEEE OUI, networking vendors)
+- [x] ESP32-C5 version: 5 GHz networks listed and charted (channel analysis stays 2.4 GHz)
 
 ---
 
